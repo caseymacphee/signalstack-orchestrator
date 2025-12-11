@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://signalstack-db:54001/signalstack
+    username: signalstack
+    password: signalstack
+  jpa:
+    hibernate:
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
+      show-sql: true
+      properties:
+        hibernate:
+          dialect: org.hibernate.dialect.PostgreSQLDialect
+          format_sql: true
+server:
+  port: 8081
+
+backtest:
+  grpc:
+    host: ${BACKTEST_GRPC_HOST:localhost}
+    port: ${BACKTEST_GRPC_PORT:50051}

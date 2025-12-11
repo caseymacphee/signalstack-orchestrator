@@ -1,0 +1,55 @@
+package com.signalstack.orchestrator.experiment;
+
+import com.signalstack.orchestrator.experiment.dto.CreateExperimentRequest;
+import com.signalstack.orchestrator.experiment.dto.ExperimentSummaryResponse;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+
+
+@Service
+public class ExperimentService {
+    private final ExperimentRepository experimentRepository;
+
+    public ExperimentService(ExperimentRepository experimentRepository) {
+        this.experimentRepository = experimentRepository;
+    }
+
+    @Transactional
+    public ExperimentSummaryResponse createExperiment(CreateExperimentRequest request) {
+        Experiment experiment = new Experiment();
+        experiment.setName(request.getName());
+        experiment.setStrategyKey(request.getStrategyKey());
+        experiment.setConfigJson(request.getConfigJson());
+        experiment.setStatus(ExperimentStatus.PENDING);
+        experiment = experimentRepository.save(experiment);
+        return toSummary(experiment);
+    }
+
+    @Transactional(readOnly = true)
+    public ExperimentSummaryResponse getExpirement(Long expirementId) {
+        Experiment experiment = experimentRepository.findById(expirementId)
+        .orElseThrow(() -> new EntityNotFoundException("Experiment not found"));
+        return toSummary(experiment);
+
+    }
+
+    @Transactional
+    public void updateProgresss(Experiment experiment, int completedJobs) {
+        experiment.setCompletedJobs(completedJobs);
+        experimentRepository.save(experiment);
+    }
+
+    private ExperimentSummaryResponse toSummary(Experiment experiment) {
+        ExperimentSummaryResponse dto = new ExperimentSummaryResponse(
+            experiment.getId(),
+            experiment.getName(),
+            experiment.getStrategyKey(),
+            experiment.getStatus(),
+            experiment.getTotalJobs(),
+            experiment.getCompletedJobs()
+        );
+        return dto;
+    }
+}

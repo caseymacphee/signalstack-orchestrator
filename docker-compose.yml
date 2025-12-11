@@ -1,0 +1,52 @@
+
+
+services:
+  signalstack-orchestrator:
+    build:
+      context: ./SignalStackOrchestrator
+      dockerfile: Dockerfile
+    container_name: signalstack-orchestrator
+    depends_on:
+      - signalstack-db
+      - signalstack-backtest
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://signalstack-db:5432/signalstack
+      SPRING_DATASOURCE_USERNAME: signalstack
+      SPRING_DATASOURCE_PASSWORD: signalstack
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      BACKTEST_GRPC_HOST: backtest-executor
+      BACKTEST_GRPC_PORT: 50051
+      SPRING_PROFILES_ACTIVE: docker
+    ports:
+      - 8081:8081
+    networks:
+      - signalstack-net
+  signalstack-db:
+    image: postgres:15
+    container_name: signalstack-db
+    environment:
+      POSTGRES_USER: signalstack
+      POSTGRES_PASSWORD: signalstack
+      POSTGRES_DB: signalstack
+    ports:
+      - 54001:5432
+    volumes:
+      - signalstack_postgres_data:/var/lib/postgresql/data
+    networks:
+      - signalstack-net
+
+  signalstack-backtest:
+    image: signalstack/backtest:latest
+    container_name: signalstack-backtest
+    ports:
+      - "50051:50051"
+    networks:
+      - signalstack-net
+
+
+networks:
+  signalstack-net:
+    driver: bridge
+
+volumes:
+  signalstack_postgres_data:
