@@ -5,15 +5,19 @@ import com.signalstack.orchestrator.experiment.dto.ExperimentSummaryResponse;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.signalstack.orchestrator.job.JobService;
 
 
 
 @Service
 public class ExperimentService {
     private final ExperimentRepository experimentRepository;
+    private final JobService jobService;
 
-    public ExperimentService(ExperimentRepository experimentRepository) {
+
+    public ExperimentService(ExperimentRepository experimentRepository, JobService jobService) {
         this.experimentRepository = experimentRepository;
+        this.jobService = jobService;
     }
 
     @Transactional
@@ -23,8 +27,10 @@ public class ExperimentService {
         experiment.setStrategyKey(request.getStrategyKey());
         experiment.setConfigJson(request.getConfigJson());
         experiment.setStatus(ExperimentStatus.PENDING);
-        experiment = experimentRepository.save(experiment);
-        return toSummary(experiment);
+        Experiment saved = experimentRepository.save(experiment);
+        jobService.createJobsForExperiment(saved);
+
+        return toSummary(saved);
     }
 
     @Transactional(readOnly = true)

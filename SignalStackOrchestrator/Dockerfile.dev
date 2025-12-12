@@ -1,0 +1,21 @@
+FROM eclipse-temurin:21-jdk
+
+WORKDIR /app
+
+# Copy gradle wrapper and config
+COPY gradlew .
+COPY gradle ./gradle
+COPY build.gradle.kts settings.gradle.kts ./
+
+# Download dependencies (this layer will be cached)
+RUN chmod +x gradlew
+RUN ./gradlew --no-daemon dependencies || true
+
+# Don't copy source - it will be mounted as a volume
+# Source will be mounted at runtime
+
+EXPOSE 8081
+
+# Use continuous build mode - watches for changes and recompiles
+CMD ["./gradlew", "--no-daemon", "--continuous", "bootRun"]
+

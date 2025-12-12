@@ -7,7 +7,7 @@ import java.util.Optional;
 
 
 public interface JobRepository extends JpaRepository<Job, Long> {
-    Optional<Job> findTopyByStatusOrderByCreatedAtAsc(JobStatus status);
+    Optional<Job> findTopByStatusOrderByCreatedAtAsc(JobStatus status);
     List<Job> findByExperimentId(Long experimentId);
     long countByExperimentIdAndStatusIn(Long experimentId, Collection<JobStatus> statuses);
 } 

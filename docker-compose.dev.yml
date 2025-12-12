@@ -1,0 +1,19 @@
+services:
+  signalstack-orchestrator:
+    build:
+      context: ./SignalStackOrchestrator
+      dockerfile: Dockerfile.dev
+    volumes:
+      # Mount source code for hot reload (writable so Gradle can compile)
+      - ./SignalStackOrchestrator/src:/app/src
+      # Mount build directory so compiled classes persist
+      - ./SignalStackOrchestrator/build:/app/build
+      # Mount gradle cache to speed up builds
+      - gradle-cache:/root/.gradle
+    environment:
+      # Enable Spring Boot DevTools (if you add it)
+      SPRING_DEVTOOLS_RESTART_ENABLED: "true"
+
+volumes:
+  gradle-cache:
+

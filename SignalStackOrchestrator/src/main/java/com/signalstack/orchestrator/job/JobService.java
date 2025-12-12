@@ -1,5 +1,8 @@
 package com.signalstack.orchestrator.job;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.signalstack.orchestrator.experiment.config.ExperimentConfig;
+
 import com.signalstack.orchestrator.experiment.Experiment;
 import com.signalstack.orchestrator.experiment.ExperimentRepository;
 import com.signalstack.orchestrator.experiment.ExperimentStatus;
@@ -11,7 +14,11 @@ import signalstack.v1.Backtest.BacktestMetrics;
 import signalstack.v1.BacktestServiceGrpc;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.ArrayList;
 
 import static com.signalstack.orchestrator.util.ParamMapper.parseParamsJson;
 import static com.signalstack.orchestrator.util.ProtoTime.toProto;
@@ -20,6 +27,7 @@ import static com.signalstack.orchestrator.util.ProtoTime.toProto;
 @Service
 public class JobService {
     private final JobRepository jobRepository;
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final ExperimentRepository experimentRepository;
     private final BacktestServiceGrpc.BacktestServiceBlockingStub backtestStub;
 
@@ -32,7 +40,7 @@ public class JobService {
 
     @Transactional
     public int runNextPendingJob() {
-        Job job = jobRepository.findTopyByStatusOrderByCreatedAtAsc(JobStatus.PENDING).orElse(null);
+        Job job = jobRepository.findTopByStatusOrderByCreatedAtAsc(JobStatus.PENDING).orElse(null);
         if (job == null) {
             return 0;
         }
@@ -48,6 +56,7 @@ public class JobService {
             job.setLastError("GRPC Error: " + e.getMessage());
             job.setFinishedAt(Instant.now());
             jobRepository.save(job);
+            updateExperimentStatus(job.getExperiment());
         }
         return 1;
     }
@@ -82,7 +91,10 @@ public class JobService {
         job.setLastError(null);
         jobRepository.save(job);
 
-        Experiment experiment = job.getExperiment();
+        updateExperimentStatus(job.getExperiment());
+    }
+
+    private void updateExperimentStatus(Experiment experiment) {
         int completed = Math.toIntExact(jobRepository.countByExperimentIdAndStatusIn(
             experiment.getId(),
             List.of(JobStatus.SUCCESS, JobStatus.FAILED, JobStatus.CANCELLED)
@@ -101,4 +113,70 @@ public class JobService {
         }
         experimentRepository.save(experiment);
     }
+@Transactional
+public void createJobsForExperiment(Experiment experiment) {
+    try {
+        ExperimentConfig cfg = objectMapper.readValue(
+                experiment.getConfigJson(),
+                ExperimentConfig.class
+        );
+
+        // Validate required fields
+        if (cfg.getSymbols() == null || cfg.getSymbols().isEmpty()) {
+            throw new IllegalArgumentException("ExperimentConfig.symbols must not be empty");
+        }
+        if (cfg.getTimeframe() == null || cfg.getTimeframe().isBlank()) {
+            throw new IllegalArgumentException("ExperimentConfig.timeframe is required");
+        }
+        if (cfg.getStartDate() == null || cfg.getStartDate().isBlank()) {
+            throw new IllegalArgumentException("ExperimentConfig.startDate is required (format: YYYY-MM-DD)");
+        }
+        if (experiment.getStrategyKey() == null || experiment.getStrategyKey().isBlank()) {
+            throw new IllegalArgumentException("Experiment.strategyKey is required");
+        }
+
+        LocalDate startDate = LocalDate.parse(cfg.getStartDate());
+        Instant startInstant = startDate.atStartOfDay(ZoneOffset.UTC).toInstant();
+
+        List<Job> jobs = new ArrayList<>();
+
+        List<String> symbols = cfg.getSymbols();
+        List<Map<String, String>> paramSets = cfg.getParams();
+
+        if (paramSets == null || paramSets.isEmpty()) {
+            // if you want, treat this as a single empty param set
+            paramSets = List.of(Map.of());
+        }
+
+        for (String symbol : symbols) {
+            for (Map<String, String> paramSet : paramSets) {
+                Job job = new Job();
+                job.setExperiment(experiment);
+                job.setStatus(JobStatus.PENDING);
+                job.setSymbol(symbol);
+                job.setTimeframe(cfg.getTimeframe());
+                job.setStart(startInstant);
+                job.setStrategyId(experiment.getStrategyKey());
+
+                // store just this param set as JSON
+                String paramsJson = objectMapper.writeValueAsString(paramSet);
+                job.setParamsJson(paramsJson);
+
+                jobs.add(job);
+            }
+        }
+
+        jobRepository.saveAll(jobs);
+
+        experiment.setTotalJobs(jobs.size());
+        experiment.setCompletedJobs(0);
+        experimentRepository.save(experiment);
+
+    } catch (Exception e) {
+        throw new IllegalArgumentException(
+                "Failed to parse experiment config or create jobs: " + e.getMessage(), e
+        );
+    }
+}
+
 }
