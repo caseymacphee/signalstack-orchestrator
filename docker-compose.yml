@@ -41,8 +41,8 @@ services:
     ports:
       - "50051:50051"
     volumes:
-      # Mount data directory - adjust path to where your data files are located
-      - ./data:/app/data:ro
+      # Mount data directory - backtest service expects it at /data
+      - ./data:/data:ro
     networks:
       - signalstack-net
 

@@ -6,6 +6,8 @@ import com.signalstack.orchestrator.experiment.config.ExperimentConfig;
 import com.signalstack.orchestrator.experiment.Experiment;
 import com.signalstack.orchestrator.experiment.ExperimentRepository;
 import com.signalstack.orchestrator.experiment.ExperimentStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import signalstack.v1.Backtest.RunBacktestRequest;
@@ -26,6 +28,8 @@ import static com.signalstack.orchestrator.util.ProtoTime.toProto;
 
 @Service
 public class JobService {
+    private static final Logger logger = LoggerFactory.getLogger(JobService.class);
+    
     private final JobRepository jobRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ExperimentRepository experimentRepository;
@@ -47,11 +51,19 @@ public class JobService {
         job.setStatus(JobStatus.RUNNING);
         job.setStartedAt(Instant.now());
         jobRepository.save(job);
+        
+        logger.info("Processing job {} for experiment {}", job.getId(), job.getExperiment().getId());
+        
         try {
             RunBacktestRequest request = toGrpcRequest(job);
+            logger.debug("Sending gRPC request for job {}: symbol={}, timeframe={}, strategy={}", 
+                job.getId(), job.getSymbol(), job.getTimeframe(), job.getStrategyId());
+            
             RunBacktestResponse response = backtestStub.runBacktest(request);
+            logger.info("Job {} completed successfully", job.getId());
             handleJobResult(job, response);
         } catch (Exception e) {
+            logger.error("Job {} failed with error: {}", job.getId(), e.getMessage(), e);
             job.setStatus(JobStatus.FAILED);
             job.setLastError("GRPC Error: " + e.getMessage());
             job.setFinishedAt(Instant.now());

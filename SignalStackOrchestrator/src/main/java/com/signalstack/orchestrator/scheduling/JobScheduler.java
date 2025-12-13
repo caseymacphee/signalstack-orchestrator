@@ -17,9 +17,9 @@ public class JobScheduler {
 
     @Scheduled(fixedDelayString = "2000")
     public void dispatchJobs() {
-        logger.info("Dispatching jobs");
+        logger.info("Job scheduelr tick: checking for pending jobs");
         // Initial naive approach - run job every 2 seconds
-        jobService.runNextPendingJob();
-        logger.info("Jobs dispatched");
+        int processed = jobService.runNextPendingJob();
+        logger.info("Job scheduler tick: {} jobs dispatched", processed);
     }
 }
